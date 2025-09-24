@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>InovaWeb Dashboard</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: #eaf1f8;
+      color: #333;
+      transition: background 0.3s, color 0.3s;
+    }
+    body.dark {
+      background: #121212;
+      color: #eee;
+    }
+    header {
+      background: #1a73e8;
+      color: #fff;
+      padding: 1.5rem 1rem;
+      text-align: center;
+      position: relative;
+    }
+    header h1 { font-size: 2rem; margin-bottom: 0.3rem; }
+    header p { font-size: 1rem; opacity: 0.9; }
+    nav {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+      background: #fff;
+      padding: 1rem 0;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    }
+    nav button {
+      border: 2px solid #1a73e8;
+      background: none;
+      color: #1a73e8;
+      padding: 0.5rem 1rem;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 1rem;
+      transition: all 0.3s ease;
+    }
+    nav button:hover, nav button.active {
+      background: #1a73e8;
+      color: #fff;
+    }
+    #app {
+      max-width: 1000px;
+      margin: 2rem auto;
+      background: #fff;
+      padding: 2rem;
+      border-radius: 10px;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.1);
+    }
+    body.dark #app {
+      background: #1e1e1e;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 1rem;
+    }
+    th, td {
+      padding: 0.75rem;
+      border-bottom: 1px solid #ddd;
+      text-align: left;
+    }
+    th {
+      background: #f1f4f8;
+    }
+    .dark th {
+      background: #2b2b2b;
+    }
+    .modal {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.5);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      z-index: 1000;
+    }
+    .modal.active { display: flex; }
+    .modal-content {
+      background: #fff;
+      padding: 2rem;
+      border-radius: 8px;
+      width: 90%;
+      max-width: 400px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    }
+    .dark .modal-content {
+      background: #2b2b2b;
+      color: #fff;
+    }
+    .modal-content input, .modal-content button, .modal-content select {
+      width: 100%;
+      padding: 0.6rem;
+      margin: 0.5rem 0;
+      border-radius: 4px;
+      border: 1px solid #ccc;
+      font-size: 1rem;
+    }
+    .modal-content button {
+      background: #1a73e8;
+      color: #fff;
+      border: none;
+    }
+    .modal-content button:hover {
+      background: #155cc1;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+      flex-wrap: wrap;
+    }
+    .top-bar input {
+      padding: 0.5rem;
+      border-radius: 5px;
+      border: 1px solid #ccc;
+      width: 250px;
+    }
+    .toggle-dark {
+      cursor: pointer;
+      font-size: 1.2rem;
+    }
+    canvas {
+      margin-top: 2rem;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>InovaWeb Dashboard</h1>
+    <p>Administração de Produtos e Vendas</p>
+  </header>
+
+  <nav>
+    <button data-view="produtos" class="active"><i class="fas fa-box"></i> Produtos</button>
+    <button data-view="vendas"><i class="fas fa-cash-register"></i> Vendas</button>
+    <button id="add-produto"><i class="fas fa-plus"></i> Adicionar Produto</button>
+    <button id="add-venda"><i class="fas fa-pen"></i> Registrar Venda</button>
+    <button id="toggle-dark" class="toggle-dark"><i class="fas fa-moon"></i></button>
+  </nav>
+
+  <main id="app"></main>
+
+  <!-- Modal -->
+  <div class="modal" id="modal">
+    <div class="modal-content" id="modal-content">
+      <!-- Conteúdo dinâmico -->
+    </div>
+  </div>
+
+  <script>
+    const app = document.getElementById('app');
+    const modal = document.getElementById('modal');
+    const modalContent = document.getElementById('modal-content');
+    const produtos = JSON.parse(localStorage.getItem("produtos")) || [];
+    const vendas = JSON.parse(localStorage.getItem("vendas")) || [];
+
+    const saveData = () => {
+      localStorage.setItem("produtos", JSON.stringify(produtos));
+      localStorage.setItem("vendas", JSON.stringify(vendas));
+    };
+
+    const closeModal = () => modal.classList.remove('active');
+
+    window.onclick = e => { if (e.target === modal) closeModal(); };
+
+    const renderProdutos = (filtro = "") => {
+      const filtered = produtos.filter(p => p.nome.toLowerCase().includes(filtro.toLowerCase()));
+      app.innerHTML = `
+        <div class="top-bar">
+          <input type="text" placeholder="Buscar produto..." oninput="renderProdutos(this.value)" />
+        </div>
+        <h2>📦 Lista de Produtos</h2>
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Nome</th><th>Preço</th><th>Estoque</th><th>Ações</th></tr>
+          </thead>
+          <tbody>
+            ${filtered.map(p => `
+              <tr>
+                <td>${p.id}</td>
+                <td>${p.nome}</td>
+                <td>R$ ${p.preco.toFixed(2)}</td>
+                <td>${p.estoque}</td>
+                <td>
+                  <button onclick="editProduto(${p.id})"><i class="fas fa-edit"></i></button>
+                  <button onclick="deleteProduto(${p.id})"><i class="fas fa-trash"></i></button>
+                </td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      `;
+    };
+
+    const renderVendas = () => {
+      app.innerHTML = `
+        <h2>💰 Histórico de Vendas</h2>
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Produto</th><th>Qtd</th><th>Data</th></tr>
+          </thead>
+          <tbody>
+            ${vendas.map(v => `
+              <tr>
+                <td>${v.id}</td>
+                <td>${v.produto}</td>
+                <td>${v.quantidade}</td>
+                <td>${v.data}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+        <canvas id="graficoVendas" height="100"></canvas>
+      `;
+      setTimeout(renderChart, 50);
+    };
+
+    const renderChart = () => {
+      const ctx = document.getElementById('graficoVendas');
+      const data = {};
+      vendas.forEach(v => {
+        data[v.produto] = (data[v.produto] || 0) + v.quantidade;
+      });
+      new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: Object.keys(data),
+          datasets: [{
+            label: 'Quantidade Vendida',
+            data: Object.values(data),
+            backgroundColor: '#1a73e8'
+          }]
+        },
+        options: {
+          plugins: { legend: { display: false } },
+          responsive: true
+        }
+      });
+    };
+
+    const renderView = (view) => {
+      document.querySelectorAll('nav button[data-view]').forEach(btn => btn.classList.remove('active'));
+      document.querySelector(`button[data-view="${view}"]`).classList.add('active');
+      view === 'produtos' ? renderProdutos() : renderVendas();
+    };
+
+    document.querySelectorAll('nav button[data-view]').forEach(button => {
+      button.addEventListener('click', () => {
+        const view = button.getAttribute('data-view');
+        renderView(view);
+      });
+    });
+
+    document.getElementById('add-produto').onclick = () => {
+      modal.classList.add('active');
+      modalContent.innerHTML = `
+        <h3>Adicionar Produto</h3>
+        <input type="text" id="nome" placeholder="Nome do produto" />
+        <input type="number" id="preco" placeholder="Preço" />
+        <input type="number" id="estoque" placeholder="Estoque" />
+        <button onclick="salvarProduto()">Salvar</button>
+      `;
+    };
+
+    document.getElementById('add-venda').onclick = () => {
+      if (produtos.length === 0) return alert("❌ Cadastre um produto primeiro.");
+      modal.classList.add('active');
+      modalContent.innerHTML = `
+        <h3>Registrar Venda</h3>
+        <select id="produtoSelect">
+          ${produtos.map(p => `<option value="${p.nome}">${p.nome}</option>`).join('')}
+        </select>
+        <input type="number" id="quantidade" placeholder="Quantidade" />
+        <input type="date" id="data" value="${new Date().toISOString().split('T')[0]}" />
+        <button onclick="salvarVenda()">Salvar</button>
+      `;
+    };
+
+    const salvarProduto = () => {
+      const nome = document.getElementById('nome').value;
+      const preco = parseFloat(document.getElementById('preco').value);
+      const estoque = parseInt(document.getElementById('estoque').value);
+      if (!nome || isNaN(preco) || isNaN(estoque)) return alert("Preencha corretamente.");
+      const novo = { id: Date.now(), nome, preco, estoque };
+      produtos.push(novo);
+      saveData();
+      closeModal();
+      renderProdutos();
+    };
+
+    const salvarVenda = () => {
+      const produto = document.getElementById('produtoSelect').value;
+      const quantidade = parseInt(document.getElementById('quantidade').value);
+      const data = document.getElementById('data').value;
+      if (!produto || isNaN(quantidade) || !data) return alert("Preencha corretamente.");
+      vendas.push({ id: Date.now(), produto, quantidade, data });
+      saveData();
+      closeModal();
+      renderVendas();
+    };
+
+    const editProduto = (id) => {
+      const p = produtos.find(p => p.id === id);
+      modal.classList.add('active');
+      modalContent.innerHTML = `
+        <h3>Editar Produto</h3>
+        <input type="text" id="nome" value="${p.nome}" />
+        <input type="number" id="preco" value="${p.preco}" />
+        <input type="number" id="estoque" value="${p.estoque}" />
+        <button onclick="confirmEdit(${p.id})">Atualizar</button>
+      `;
+    };
+
+    const confirmEdit = (id) => {
+      const nome = document.getElementById('nome').value;
+      const preco = parseFloat(document.getElementById('preco').value);
+      const estoque = parseInt(document.getElementById('estoque').value);
+      const idx = produtos.findIndex(p => p.id === id);
+      produtos[idx] = { id, nome, preco, estoque };
+      saveData();
+      closeModal();
+      renderProdutos();
+    };
+
+    const deleteProduto = (id) => {
+      if (confirm("Deseja remover este produto?")) {
+        const idx = produtos.findIndex(p => p.id === id);
+        produtos.splice(idx, 1);
+        saveData();
+        renderProdutos();
+      }
+    };
+
+    document.getElementById('toggle-dark').onclick = () => {
+      document.body.classList.toggle('dark');
+    };
+
+    renderView('produtos');
+  </script>
+</body>
+</html>
